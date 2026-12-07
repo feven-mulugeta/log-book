@@ -1319,6 +1319,11 @@ export default function App() {
     if (!authReady || !firebaseUser || !firebaseUser.emailVerified) {
       setIsFirestoreStaff(false);
       cloudSync.setAuthoritativePreceptorsLoaded(false);
+      if (authReady && !firebaseUser) {
+        setFirestoreSaveStatus('idle');
+        setFirestoreErrorMsg(null);
+        setIsFirestoreOffline(false);
+      }
       return;
     }
 
@@ -1584,6 +1589,15 @@ export default function App() {
       }
     };
   }, [authReady, firebaseUser, isRootAdmin]);
+
+  const handleSignOutGoogle = async () => {
+    setFirestoreErrorMsg(null);
+    setIsFirestoreOffline(false);
+    setFirestoreSaveStatus('idle');
+    setDismissAuthBanner(false);
+    clearAuthError();
+    await signOutGoogle();
+  };
 
   // Automatic flush & live sync reconnection when phone regains internet access
   useEffect(() => {
@@ -2840,12 +2854,12 @@ export default function App() {
       {/* Screen Interface (Hidden during Print) */}
       <div className="print:hidden flex flex-col min-h-screen">
         {/* Top Header Strip */}
-        <header className="bg-white border-b border-slate-200/90 sticky top-0 z-40">
+        <header className="bg-white border-b border-slate-200/90 md:sticky md:top-0 z-40">
           {/* Institutional sub-strip */}
-          <div className="bg-teal-950 text-teal-100 text-[11px] px-4 sm:px-8 py-1.5 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <GraduationCap className="w-3.5 h-3.5 text-teal-400" />
-              <span className="font-semibold tracking-wide">
+          <div className="bg-teal-950 text-teal-100 text-[11px] px-4 sm:px-8 py-1.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <GraduationCap className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+              <span className="font-semibold tracking-wide truncate">
                 NURSING COMPETENCY ENHANCEMENT PROGRAM (NCEP)
               </span>
             </div>
@@ -2892,13 +2906,13 @@ export default function App() {
           </div>
 
           {/* Primary Branding Bar */}
-          <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-teal-800 text-white flex items-center justify-center font-bold text-sm shadow-xs font-serif">
+          <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-teal-800 text-white flex items-center justify-center font-bold text-sm shadow-xs font-serif shrink-0">
                 NCEP
               </div>
-              <div>
-                <div className="flex items-center gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-base font-bold text-slate-900 tracking-tight font-serif">
                     Clinical Training &amp; Practice Logbook
                   </h1>
@@ -2907,12 +2921,12 @@ export default function App() {
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-500 hidden sm:flex sm:items-center sm:gap-2">
-                  <span>Trainee: {traineeInfo?.traineeName || 'Not Selected'} ({traineeInfo?.traineeId || '—'}) · {traineeInfo?.clinicalDepartmentWard || 'Ward Unassigned'}</span>
+                  <span className="truncate">Trainee: {traineeInfo?.traineeName || 'Not Selected'} ({traineeInfo?.traineeId || '—'}) · {traineeInfo?.clinicalDepartmentWard || 'Ward Unassigned'}</span>
                   {userRole === 'trainee' && (
                     <button
                       type="button"
                       onClick={handleOpenUnlockForCurrentStudent}
-                      className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 cursor-pointer shrink-0"
                       title="Student PIN Security Status: Click to unlock or verify"
                     >
                       {isStudentUnlocked(currentStudentRecord.traineeInfo?.traineeId || currentStudentRecord.id) ? (
@@ -2960,9 +2974,9 @@ export default function App() {
                   </span>
                   <button
                     type="button"
-                    onClick={signOutGoogle}
+                    onClick={handleSignOutGoogle}
                     title="Sign out of Google Cloud Database"
-                    className="p-0.5 text-slate-500 hover:text-rose-700 transition-colors"
+                    className="p-0.5 text-slate-500 hover:text-rose-700 transition-colors cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                   </button>
@@ -2973,7 +2987,7 @@ export default function App() {
                   onClick={signInWithGoogle}
                   disabled={isSigningIn}
                   title="Sign in with Google to permanently save logbook entries across restarts and updates"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-800 hover:bg-teal-900 rounded-xl shadow-2xs transition-colors disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-800 hover:bg-teal-900 rounded-xl shadow-2xs transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   <LogIn className="w-3.5 h-3.5" />
                   <span>{isSigningIn ? 'Signing in...' : 'Sign in for Cloud DB'}</span>
@@ -2987,6 +3001,9 @@ export default function App() {
                 isOnline={isOnline}
                 pendingSyncCount={pendingQueueCount}
                 isFlushingOfflineQueue={isFlushingOfflineQueue}
+                isFirebaseSignedIn={Boolean(firebaseUser)}
+                onSignInGoogle={signInWithGoogle}
+                isSigningInGoogle={isSigningIn}
               />
 
               <PWAInstallButton />
@@ -3224,6 +3241,16 @@ export default function App() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
+                  {!firebaseUser && isOnline && (
+                    <button
+                      type="button"
+                      onClick={signInWithGoogle}
+                      disabled={isSigningIn}
+                      className="px-2.5 py-1 bg-teal-800 hover:bg-teal-900 disabled:opacity-50 text-white rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
+                    >
+                      {isSigningIn ? 'Signing in...' : 'Sign in with Google'}
+                    </button>
+                  )}
                   {firebaseUser && isFirestoreOffline && (
                     <button
                       type="button"

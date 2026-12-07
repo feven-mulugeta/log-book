@@ -25,6 +25,9 @@ interface CloudSyncIndicatorProps {
   isOnline?: boolean;
   pendingSyncCount?: number;
   isFlushingOfflineQueue?: boolean;
+  isFirebaseSignedIn?: boolean;
+  onSignInGoogle?: () => void;
+  isSigningInGoogle?: boolean;
 }
 
 export function CloudSyncIndicator({
@@ -34,6 +37,9 @@ export function CloudSyncIndicator({
   isOnline = true,
   pendingSyncCount = 0,
   isFlushingOfflineQueue = false,
+  isFirebaseSignedIn = false,
+  onSignInGoogle,
+  isSigningInGoogle = false,
 }: CloudSyncIndicatorProps) {
   const [status, setStatus] = useState<SyncStatus>('connecting');
   const [liveDevicesCount, setLiveDevicesCount] = useState(1);
@@ -374,17 +380,32 @@ export function CloudSyncIndicator({
             </div>
 
             {/* Footer */}
-            <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+            <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-slate-500">
                 Data persists securely on institutional server storage
               </span>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="px-4 py-1.5 text-xs font-semibold text-white bg-slate-800 hover:bg-slate-900 rounded-xl"
-              >
-                Close
-              </button>
+              <div className="flex items-center gap-2">
+                {!isFirebaseSignedIn && onSignInGoogle && isOnline && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsModalOpen(false);
+                      onSignInGoogle();
+                    }}
+                    disabled={isSigningInGoogle}
+                    className="px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-800 hover:bg-teal-900 disabled:opacity-60 rounded-xl cursor-pointer"
+                  >
+                    {isSigningInGoogle ? 'Signing in...' : 'Sign in for Cloud DB'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="px-4 py-1.5 text-xs font-semibold text-white bg-slate-800 hover:bg-slate-900 rounded-xl"
+                >
+                  Close
+                </button>
+              </div>
             </div>
           </div>
         </div>
