@@ -548,18 +548,9 @@ export async function hydrateStudentFromDocData(
           getDocs(collection(db, 'cohortStudents', safeId, 'logs'))
         );
         logDocs = logsSnap.docs.map((d) => ({ id: d.id, data: d.data() }));
-      } else if (isOwner) {
-        const logsSnap = await withFirestoreRetry(() =>
-          getDocs(
-            query(
-              collection(db, 'cohortStudents', safeId, 'logs'),
-              where('ownerUid', '==', user.uid)
-            )
-          )
-        );
-        logDocs = logsSnap.docs.map((d) => ({ id: d.id, data: d.data() }));
       } else {
-        // Verified Preceptor/Staff fetches sessions 1..18 via getDoc (uses allow get with isStaffMember)
+        // Owner or Verified Preceptor/Staff fetches sessions 1..18 via getDoc (uses allow get rule,
+        // ensuring owner also receives logs signed by a preceptor prior to student claim)
         const snaps = await Promise.all(
           Array.from({ length: 18 }, (_, i) =>
             withFirestoreRetry(() =>
@@ -625,7 +616,15 @@ export async function hydrateStudentFromDocData(
         activityDescription: d.activityDescription || '',
         reflectiveNotesLessonsLearned: d.reflectiveNotesLessonsLearned || '',
         attachments,
-        preceptorSignoff: isLogSigned ? d.preceptorSignoff : undefined,
+        preceptorSignoff: isLogSigned
+          ? {
+              ...d.preceptorSignoff,
+              ...(typeof d.preceptorSignoff?.signatureDataUrl === 'string' &&
+              d.preceptorSignoff.signatureDataUrl.trim()
+                ? { signatureDataUrl: d.preceptorSignoff.signatureDataUrl }
+                : { signatureDataUrl: undefined }),
+            }
+          : undefined,
         ...(isLogSigned && (logUpdatedIso || d.preceptorSignoff?.dateSigned)
           ? { signoffUpdatedAt: logUpdatedIso || d.preceptorSignoff?.dateSigned }
           : {}),
@@ -971,7 +970,11 @@ export async function saveStudentDossierToFirestore(
       .slice(0, 10);
 
     if (!existingLog) {
-      const isSignedByStaff = (isAdmin || options.isStaff) && log.status === 'Met';
+      const isSignedByStaff =
+        (isAdmin || options.isStaff) &&
+        (log.status === 'Met' || Boolean(log.preceptorSignoff?.isSigned));
+      const effectiveStatus =
+        isSignedByStaff && log.status === 'Met' ? 'Met' : 'Pending';
       try {
         await withFirestoreRetry(() =>
           setDoc(logRef, {
@@ -993,7 +996,7 @@ export async function saveStudentDossierToFirestore(
             preceptorSignoff: serializePreceptorSignoff(
               isSignedByStaff ? log.preceptorSignoff : { isSigned: false }
             ),
-            status: isSignedByStaff ? 'Met' : 'Pending',
+            status: effectiveStatus,
             source: log.source === 'ocr_scan' ? 'ocr_scan' : 'manual',
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),

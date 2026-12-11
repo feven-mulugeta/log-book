@@ -82,11 +82,27 @@ export function SignaturePad({ onSave, onCancel, preceptorName }: SignaturePadPr
     if (mode === 'draw') {
       const canvas = canvasRef.current;
       if (!canvas || !hasDrawn) return;
-      const dataUrl = canvas.toDataURL('image/png');
+      let dataUrl = canvas.toDataURL('image/png');
+      if (dataUrl.length > 170000) {
+        const scaled = document.createElement('canvas');
+        scaled.width = 450;
+        scaled.height = 160;
+        const sctx = scaled.getContext('2d');
+        if (sctx) {
+          sctx.drawImage(canvas, 0, 0, scaled.width, scaled.height);
+          dataUrl = scaled.toDataURL('image/png');
+        }
+      }
       onSave(dataUrl);
     } else {
-      // Generate SVG data url for typed signature
-      const safeName = typedName.trim() || 'Clinical Preceptor';
+      // Generate XML-safe SVG data url for typed signature
+      const rawName = typedName.trim() || 'Clinical Preceptor';
+      const safeName = rawName
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="90" viewBox="0 0 300 90"><path d="M 15 50 Q 60 20, 110 55 T 190 35 T 270 50" fill="none" stroke="#1e3a8a" stroke-width="2.5"/><text x="30" y="65" font-family="Brush Script MT, cursive, Georgia" font-size="24" fill="#1e3a8a">${safeName}</text></svg>`;
       const dataUrl = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
       onSave(dataUrl);

@@ -5,7 +5,7 @@ import {
   FinalCompetencySignoff,
 } from '../types/nursing';
 import { NCEP_SESSIONS_DEFINITIONS } from '../data/ncepData';
-import { resolvePreceptorWard } from '../utils/storage';
+import { resolvePreceptorWard, buildPreceptorSignatureStampDataUrl } from '../utils/storage';
 
 interface NcepAcademicPrintViewProps {
   traineeInfo: TraineeInformation;
@@ -345,15 +345,30 @@ export function NcepAcademicPrintView({
                 </div>
                 <div>
                   <strong>• Signature:</strong><br />
-                  {log.preceptorSignoff?.signatureDataUrl ? (
-                    <img
-                      src={log.preceptorSignoff.signatureDataUrl}
-                      alt="Signature"
-                      className="h-8 object-contain"
-                    />
-                  ) : (
-                    <span className="border-b border-black inline-block min-w-[100px] h-6" />
-                  )}
+                  {(() => {
+                    const hasVerifiedSignoff = Boolean(
+                      log.preceptorSignoff?.isSigned ||
+                        (log.status === 'Met' && log.preceptorSignoff?.dateSigned)
+                    );
+                    const displaySigUrl = log.preceptorSignoff?.signatureDataUrl?.trim()
+                      ? log.preceptorSignoff.signatureDataUrl
+                      : hasVerifiedSignoff
+                        ? buildPreceptorSignatureStampDataUrl(
+                            log.preceptorSignoff?.preceptorName,
+                            log.preceptorSignoff?.preceptorInitials,
+                            log.preceptorSignoff?.preceptorWard
+                          )
+                        : '';
+                    return displaySigUrl ? (
+                      <img
+                        src={displaySigUrl}
+                        alt="Signature"
+                        className="h-8 object-contain"
+                      />
+                    ) : (
+                      <span className="border-b border-black inline-block min-w-[100px] h-6" />
+                    );
+                  })()}
                 </div>
                 <p>
                   <strong>• Date Signed:</strong><br />

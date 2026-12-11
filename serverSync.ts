@@ -252,7 +252,7 @@ let inMemoryStore: ServerStore = {
     {
         "id": "student-roster-NCEP-047-26-1792135191125-0",
         "traineeInfo": {
-            "traineeName": "Yitayeh Getinet Enyew,",
+            "traineeName": "Yitayeh Getinet Enyew",
             "traineeId": "NCEP-047-26",
             "clinicalDepartmentWard": "Medical ICU",
             "assignedClinicalPreceptor": "Sister Almaz Tefera, RN, MSc",
@@ -1381,7 +1381,7 @@ function loadStoreFromDisk() {
     {
         "id": "student-roster-NCEP-047-26-1792135191125-0",
         "traineeInfo": {
-            "traineeName": "Yitayeh Getinet Enyew,",
+            "traineeName": "Yitayeh Getinet Enyew",
             "traineeId": "NCEP-047-26",
             "clinicalDepartmentWard": "Medical ICU",
             "assignedClinicalPreceptor": "Sister Almaz Tefera, RN, MSc",
@@ -2439,12 +2439,49 @@ function mergeServerDetailedLogs(existingLogs: any[] = [], incomingLogs: any[] =
         (existing.activityDescription?.length || 0) +
         (existing.reflectiveNotesLessonsLearned?.length || 0) +
         (existing.attachments?.length || 0) * 100;
-      if (iScore >= eScore) {
+      if (iScore > eScore) {
         winner = rawI;
+      } else if (iScore === eScore) {
+        const iSigMs = parseMs(rawI.signoffUpdatedAt || rawI.preceptorSignoff?.dateSigned);
+        const eSigMs = parseMs(existing.signoffUpdatedAt || existing.preceptorSignoff?.dateSigned);
+        const iHasSig = Boolean(rawI.preceptorSignoff?.signatureDataUrl?.trim());
+        const eHasSig = Boolean(existing.preceptorSignoff?.signatureDataUrl?.trim());
+        if (iSigMs > eSigMs || (iSigMs === eSigMs && iHasSig && !eHasSig) || (iSigMs === eSigMs && iHasSig === eHasSig)) {
+          winner = rawI;
+        }
       }
     }
 
+    const other = winner === existing ? rawI : existing;
     const winnerSigned = winner.status === 'Met' || Boolean(winner.preceptorSignoff?.isSigned);
+    const winnerSignMs = parseMs(winner.signoffUpdatedAt || winner.preceptorSignoff?.dateSigned);
+    const otherSignMs = parseMs(other.signoffUpdatedAt || other.preceptorSignoff?.dateSigned);
+
+    let mergedSignoff = winner.preceptorSignoff;
+    if (winnerSigned) {
+      const a = winner.preceptorSignoff && typeof winner.preceptorSignoff === 'object' ? winner.preceptorSignoff : {};
+      const b = other.preceptorSignoff && typeof other.preceptorSignoff === 'object' ? other.preceptorSignoff : {};
+      const aSig = typeof a.signatureDataUrl === 'string' && a.signatureDataUrl.trim() ? a.signatureDataUrl : undefined;
+      const bSig = typeof b.signatureDataUrl === 'string' && b.signatureDataUrl.trim() ? b.signatureDataUrl : undefined;
+      const signatureDataUrl = otherSignMs > winnerSignMs ? bSig || aSig : aSig || bSig;
+      mergedSignoff = {
+        ...b,
+        ...a,
+        isSigned: Boolean(a.isSigned || b.isSigned),
+        preceptorName: a.preceptorName?.trim() ? a.preceptorName : b.preceptorName || '',
+        preceptorInitials: a.preceptorInitials?.trim() ? a.preceptorInitials : b.preceptorInitials || '',
+        ...(a.preceptorWard?.trim() || b.preceptorWard?.trim()
+          ? { preceptorWard: a.preceptorWard?.trim() ? a.preceptorWard : b.preceptorWard }
+          : {}),
+        ...(signatureDataUrl ? { signatureDataUrl } : {}),
+        dateSigned: a.dateSigned?.trim() ? a.dateSigned : b.dateSigned || '',
+        competencyDemonstrated: a.competencyDemonstrated || b.competencyDemonstrated || 'Satisfactory',
+        comments: a.comments?.trim() ? a.comments : b.comments || '',
+      };
+    }
+
+    const latestSignoffUpdatedAt =
+      winnerSignMs >= otherSignMs ? winner.signoffUpdatedAt : other.signoffUpdatedAt;
     const latestRevokedAt =
       parseMs(existing.signoffRevokedAt) >= parseMs(rawI.signoffRevokedAt)
         ? existing.signoffRevokedAt
@@ -2453,6 +2490,8 @@ function mergeServerDetailedLogs(existingLogs: any[] = [], incomingLogs: any[] =
     bySession.set(sessionNum, {
       ...winner,
       attachments: mergedAtts,
+      ...(winnerSigned ? { preceptorSignoff: mergedSignoff } : {}),
+      ...(winnerSigned && latestSignoffUpdatedAt ? { signoffUpdatedAt: latestSignoffUpdatedAt } : {}),
       ...(!winnerSigned && latestRevokedAt ? { signoffRevokedAt: latestRevokedAt } : {}),
       ...(combinedRemoved.length > 0 ? { removedAttachmentIds: combinedRemoved } : {}),
     });

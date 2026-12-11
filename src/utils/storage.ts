@@ -117,6 +117,59 @@ function parseTimestampMs(val?: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function escapeXmlText(input: string): string {
+  return String(input || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function buildPreceptorSignatureStampDataUrl(
+  preceptorName?: string,
+  preceptorInitials?: string,
+  preceptorWard?: string
+): string {
+  const cleanName = (preceptorName || preceptorInitials || 'Clinical Preceptor').trim().slice(0, 60);
+  const cleanWard = (preceptorWard || '').trim().slice(0, 40);
+  const safeName = escapeXmlText(cleanName);
+  const safeSub = escapeXmlText(
+    cleanWard ? `Verified · ${cleanWard}` : 'Verified Digital Sign-Off'
+  );
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="84" viewBox="0 0 300 84"><path d="M 18 48 Q 58 18, 108 50 T 192 34 T 274 46" fill="none" stroke="#1e3a8a" stroke-width="2.2" stroke-linecap="round"/><text x="24" y="54" font-family="Brush Script MT, cursive, Georgia" font-size="21" font-style="italic" fill="#1e3a8a">${safeName}</text><text x="24" y="74" font-family="sans-serif" font-size="10" font-weight="600" fill="#0f766e">${safeSub}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+function mergeSignedPreceptorSignoff(
+  primary?: DetailedActivityLogSheet['preceptorSignoff'],
+  secondary?: DetailedActivityLogSheet['preceptorSignoff'],
+  preferSecondarySignature = false
+): DetailedActivityLogSheet['preceptorSignoff'] {
+  const a = primary && typeof primary === 'object' ? primary : undefined;
+  const b = secondary && typeof secondary === 'object' ? secondary : undefined;
+  if (!a && !b) return undefined;
+  if (!a) return b;
+  if (!b) return a;
+
+  const aSig = typeof a.signatureDataUrl === 'string' && a.signatureDataUrl.trim() ? a.signatureDataUrl : undefined;
+  const bSig = typeof b.signatureDataUrl === 'string' && b.signatureDataUrl.trim() ? b.signatureDataUrl : undefined;
+  const signatureDataUrl = preferSecondarySignature ? bSig || aSig : aSig || bSig;
+
+  return {
+    isSigned: Boolean(a.isSigned || b.isSigned),
+    preceptorName: a.preceptorName?.trim() ? a.preceptorName : b.preceptorName || '',
+    preceptorInitials: a.preceptorInitials?.trim() ? a.preceptorInitials : b.preceptorInitials || '',
+    ...(a.preceptorWard?.trim() || b.preceptorWard?.trim()
+      ? { preceptorWard: a.preceptorWard?.trim() ? a.preceptorWard : b.preceptorWard }
+      : {}),
+    ...(signatureDataUrl ? { signatureDataUrl } : {}),
+    dateSigned: a.dateSigned?.trim() ? a.dateSigned : b.dateSigned || '',
+    competencyDemonstrated: a.competencyDemonstrated || b.competencyDemonstrated || 'Satisfactory',
+    comments: a.comments?.trim() ? a.comments : b.comments || '',
+  };
+}
+
 export function mergeDetailedLogArrays(
   localLogs: DetailedActivityLogSheet[] = [],
   remoteLogs: DetailedActivityLogSheet[] = []
@@ -166,12 +219,38 @@ export function mergeDetailedLogArrays(
         (existing.activityDescription?.length || 0) +
         (existing.reflectiveNotesLessonsLearned?.length || 0) +
         (existing.attachments?.length || 0) * 100;
-      if (rScore >= lScore) {
+      if (rScore > lScore) {
         winner = r;
+      } else if (rScore === lScore) {
+        const rSigMs = parseTimestampMs(r.signoffUpdatedAt || r.preceptorSignoff?.dateSigned);
+        const lSigMs = parseTimestampMs(
+          existing.signoffUpdatedAt || existing.preceptorSignoff?.dateSigned
+        );
+        const rHasSig = Boolean(r.preceptorSignoff?.signatureDataUrl?.trim());
+        const lHasSig = Boolean(existing.preceptorSignoff?.signatureDataUrl?.trim());
+        if (rSigMs > lSigMs || (rSigMs === lSigMs && rHasSig && !lHasSig) || (rSigMs === lSigMs && rHasSig === lHasSig)) {
+          winner = r;
+        }
       }
     }
 
+    const other = winner === existing ? r : existing;
     const winnerSigned = winner.status === 'Met' || Boolean(winner.preceptorSignoff?.isSigned);
+    const winnerSignMs = parseTimestampMs(
+      winner.signoffUpdatedAt || winner.preceptorSignoff?.dateSigned
+    );
+    const otherSignMs = parseTimestampMs(
+      other.signoffUpdatedAt || other.preceptorSignoff?.dateSigned
+    );
+    const mergedSignoff = winnerSigned
+      ? mergeSignedPreceptorSignoff(
+          winner.preceptorSignoff,
+          other.preceptorSignoff,
+          otherSignMs > winnerSignMs
+        )
+      : winner.preceptorSignoff;
+    const latestSignoffUpdatedAt =
+      winnerSignMs >= otherSignMs ? winner.signoffUpdatedAt : other.signoffUpdatedAt;
     const latestRevokedAt =
       parseTimestampMs(existing.signoffRevokedAt) >= parseTimestampMs(r.signoffRevokedAt)
         ? existing.signoffRevokedAt
@@ -180,6 +259,8 @@ export function mergeDetailedLogArrays(
     mergedBySession.set(r.sessionNumber, {
       ...winner,
       attachments: mergedAtts,
+      ...(winnerSigned ? { preceptorSignoff: mergedSignoff } : {}),
+      ...(winnerSigned && latestSignoffUpdatedAt ? { signoffUpdatedAt: latestSignoffUpdatedAt } : {}),
       ...(!winnerSigned && latestRevokedAt ? { signoffRevokedAt: latestRevokedAt } : {}),
       ...(combinedRemoved.length > 0 ? { removedAttachmentIds: combinedRemoved } : {}),
     });

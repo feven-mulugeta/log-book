@@ -34,6 +34,7 @@ import { PreceptorPinModal } from './PreceptorPinModal';
 import {
   getStoredPreceptors,
   resolvePreceptorWard,
+  buildPreceptorSignatureStampDataUrl,
   CLINICAL_WARD_PRESETS,
 } from '../utils/storage';
 
@@ -250,6 +251,8 @@ export function PartIIDetailedLogSheets({
       attachments: Array.from(mergedMap.values()),
       ...(existingLog?.removedAttachmentIds ? { removedAttachmentIds: existingLog.removedAttachmentIds } : {}),
       preceptorSignoff: existingLog?.preceptorSignoff,
+      ...(existingLog?.signoffUpdatedAt ? { signoffUpdatedAt: existingLog.signoffUpdatedAt } : {}),
+      ...(existingLog?.signoffRevokedAt ? { signoffRevokedAt: existingLog.signoffRevokedAt } : {}),
       status: existingLog?.preceptorSignoff?.isSigned ? 'Met' : 'Pending',
       source: existingLog?.source || 'manual',
       createdAt: existingLog?.createdAt || new Date().toISOString(),
@@ -753,17 +756,32 @@ export function PartIIDetailedLogSheets({
                         <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
                           • Digital Signature:
                         </span>
-                        {log.preceptorSignoff?.signatureDataUrl ? (
-                          <div className="h-10 w-36 bg-white rounded border border-slate-200 p-1">
-                            <img
-                              src={log.preceptorSignoff.signatureDataUrl}
-                              alt="Preceptor signature"
-                              className="h-full object-contain"
-                            />
-                          </div>
-                        ) : (
-                          <p className="font-mono text-slate-400 mt-1 italic">[Pending Signature]</p>
-                        )}
+                        {(() => {
+                          const hasVerifiedSignoff = Boolean(
+                            log.preceptorSignoff?.isSigned ||
+                              (log.status === 'Met' && log.preceptorSignoff?.dateSigned)
+                          );
+                          const displaySigUrl = log.preceptorSignoff?.signatureDataUrl?.trim()
+                            ? log.preceptorSignoff.signatureDataUrl
+                            : hasVerifiedSignoff
+                              ? buildPreceptorSignatureStampDataUrl(
+                                  log.preceptorSignoff?.preceptorName,
+                                  log.preceptorSignoff?.preceptorInitials,
+                                  log.preceptorSignoff?.preceptorWard
+                                )
+                              : '';
+                          return displaySigUrl ? (
+                            <div className="h-10 w-36 bg-white rounded border border-slate-200 p-1">
+                              <img
+                                src={displaySigUrl}
+                                alt="Preceptor signature"
+                                className="h-full object-contain"
+                              />
+                            </div>
+                          ) : (
+                            <p className="font-mono text-slate-400 mt-1 italic">[Pending Signature]</p>
+                          );
+                        })()}
                       </div>
 
                       <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-200 space-y-1">

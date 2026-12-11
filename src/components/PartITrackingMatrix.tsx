@@ -18,7 +18,7 @@ import {
 import { DetailedActivityLogSheet, NCEPSessionDefinition, SubCompetencyId, RegisteredPreceptor } from '../types/nursing';
 import { NCEP_SESSIONS_DEFINITIONS } from '../data/ncepData';
 import { PreceptorPinModal } from './PreceptorPinModal';
-import { UserRole, resolvePreceptorWard } from '../utils/storage';
+import { UserRole, resolvePreceptorWard, buildPreceptorSignatureStampDataUrl } from '../utils/storage';
 
 interface PartITrackingMatrixProps {
   detailedLogs: DetailedActivityLogSheet[];
@@ -347,6 +347,21 @@ export function PartITrackingMatrix({
                                     Signed: {log.preceptorSignoff.dateSigned}
                                   </span>
                                 )}
+                                <div className="h-6 w-24 bg-white rounded border border-slate-200 px-1 py-0.5 flex items-center justify-center">
+                                  <img
+                                    src={
+                                      log.preceptorSignoff.signatureDataUrl?.trim()
+                                        ? log.preceptorSignoff.signatureDataUrl
+                                        : buildPreceptorSignatureStampDataUrl(
+                                            log.preceptorSignoff.preceptorName,
+                                            log.preceptorSignoff.preceptorInitials,
+                                            evaluatorWard
+                                          )
+                                    }
+                                    alt="Preceptor digital signature"
+                                    className="h-full max-w-full object-contain"
+                                  />
+                                </div>
                               </div>
                             );
                           })() : (

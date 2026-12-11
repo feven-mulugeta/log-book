@@ -63,6 +63,7 @@ import {
   normalizeFinalSignoff,
   mergeDetailedLogArrays,
   resolvePreceptorWard,
+  buildPreceptorSignatureStampDataUrl,
   ensureOfficialStudentsPresent,
   markOfficialStudentDeleted,
   unmarkOfficialStudentDeleted,
@@ -295,13 +296,20 @@ export default function App() {
     const logs = Array.isArray(student?.detailedLogs) ? student.detailedLogs : [];
     const logsCount = logs.length;
     const logsSummary = logs
-      .map(
-        (l) =>
-          `${l.sessionNumber}:${l.status}:${l.dateOfActivity}:${l.activityDescription?.length || 0}:${l.reflectiveNotesLessonsLearned?.length || 0}:${(l.attachments || []).map((a) => a.id).join(',')}:${(l.removedAttachmentIds || []).join(',')}:${l.preceptorSignoff?.isSigned ? '1' : '0'}`
-      )
+      .map((l) => {
+        const sig = l.preceptorSignoff;
+        const sigData = sig?.signatureDataUrl || '';
+        const sigFingerprint = sigData ? `${sigData.length}:${sigData.slice(-24)}` : '0';
+        const signoffSummary = sig?.isSigned
+          ? `1:${sig.preceptorName || ''}:${sig.preceptorInitials || ''}:${sig.preceptorWard || ''}:${sig.dateSigned || ''}:${sig.competencyDemonstrated || ''}:${sig.comments?.length || 0}:${sigFingerprint}`
+          : '0';
+        return `${l.sessionNumber}:${l.status}:${l.dateOfActivity}:${l.activityDescription?.length || 0}:${l.reflectiveNotesLessonsLearned?.length || 0}:${(l.attachments || []).map((a) => a.id).join(',')}:${(l.removedAttachmentIds || []).join(',')}:${signoffSummary}`;
+      })
       .join('|');
+    const finalSigData = student?.finalSignoff?.signatureDataUrl || '';
+    const finalSigFp = finalSigData ? `${finalSigData.length}:${finalSigData.slice(-24)}` : '0';
     const signoffSummary = student?.finalSignoff
-      ? `${student.finalSignoff.isCertified ? '1' : '0'}:${student.finalSignoff.verificationHash || ''}`
+      ? `${student.finalSignoff.isCertified ? '1' : '0'}:${student.finalSignoff.verificationHash || ''}:${student.finalSignoff.dateSigned || ''}:${finalSigFp}`
       : '0';
     return `${student?.id || ''}_${t?.traineeId || ''}_${t?.traineeName || ''}_${t?.clinicalDepartmentWard || ''}_${t?.assignedClinicalPreceptor || ''}_${t?.trainingPeriodFrom || ''}_${t?.trainingPeriodTo || ''}_${t?.studentPin || ''}_${logsCount}_${logsSummary}_${signoffSummary}`;
   };
@@ -2183,9 +2191,20 @@ export default function App() {
     const nowIso = new Date().toISOString();
     let updatedLogs: DetailedActivityLogSheet[];
 
+    const generatedSignatureStamp = buildPreceptorSignatureStampDataUrl(
+      effectiveName,
+      effectiveInitials,
+      effectiveWard
+    );
+
     if (existingIdx >= 0) {
       const copy = [...prevLogs];
       const current = copy[existingIdx];
+      const preservedSigUrl =
+        current.preceptorSignoff?.signatureDataUrl &&
+        current.preceptorSignoff.signatureDataUrl.trim()
+          ? current.preceptorSignoff.signatureDataUrl
+          : generatedSignatureStamp;
       copy[existingIdx] = {
         ...current,
         status: newStatus,
@@ -2199,6 +2218,7 @@ export default function App() {
                 preceptorName: effectiveName,
                 preceptorInitials: effectiveInitials,
                 ...(effectiveWard ? { preceptorWard: effectiveWard } : {}),
+                signatureDataUrl: preservedSigUrl,
                 competencyDemonstrated: 'Satisfactory',
                 comments: current.preceptorSignoff?.comments || defaultComment,
                 dateSigned: today,
@@ -2233,6 +2253,7 @@ export default function App() {
                 preceptorName: effectiveName,
                 preceptorInitials: effectiveInitials,
                 ...(effectiveWard ? { preceptorWard: effectiveWard } : {}),
+                signatureDataUrl: generatedSignatureStamp,
                 competencyDemonstrated: 'Satisfactory',
                 comments: defaultComment,
                 dateSigned: today,
@@ -2338,6 +2359,10 @@ export default function App() {
           existingBeforeSave.preceptorSignoff.dateSigned !== enrichedLog.preceptorSignoff.dateSigned ||
           existingBeforeSave.preceptorSignoff.preceptorName !== enrichedLog.preceptorSignoff.preceptorName ||
           existingBeforeSave.preceptorSignoff.preceptorWard !== enrichedLog.preceptorSignoff.preceptorWard ||
+          existingBeforeSave.preceptorSignoff.signatureDataUrl !== enrichedLog.preceptorSignoff.signatureDataUrl ||
+          existingBeforeSave.preceptorSignoff.comments !== enrichedLog.preceptorSignoff.comments ||
+          existingBeforeSave.preceptorSignoff.competencyDemonstrated !==
+            enrichedLog.preceptorSignoff.competencyDemonstrated ||
           userRole !== 'trainee')
     );
 
