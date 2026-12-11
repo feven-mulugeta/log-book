@@ -30,7 +30,7 @@ import {
   PreceptorSignoff,
   RegisteredPreceptor,
 } from '../types/nursing';
-import { normalizeStudentRecord, getStudentPin } from './storage';
+import { normalizeStudentRecord, getStudentPin, getPreceptorPin } from './storage';
 import { ROOT_ADMIN_EMAIL } from '../contexts/FirebaseContext';
 
 export class FirestoreOfflineError extends Error {
@@ -319,6 +319,29 @@ export async function registerStaffMemberInFirestore(
           updatedAt: serverTimestamp(),
         })
       );
+    } else {
+      const prevData = existing.data() || {};
+      const nextRole = preceptor.role || 'preceptor';
+      const nextPin = boundStr(enteredPin, 10);
+      if (
+        prevData.preceptorId !== preceptorId ||
+        prevData.role !== nextRole ||
+        prevData.claimPin !== nextPin ||
+        prevData.wardDepartment !== boundStr(preceptor.wardDepartment, 120)
+      ) {
+        await withFirestoreRetry(() =>
+          updateDoc(staffRef, {
+            preceptorId,
+            name: boundStr(preceptor.name, 120),
+            role: nextRole,
+            title: boundStr(preceptor.title, 120),
+            wardDepartment: boundStr(preceptor.wardDepartment, 120),
+            initials: boundStr(preceptor.initials, 10),
+            claimPin: nextPin,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
     }
   } catch (error) {
     handleFirestoreFailure(error, OperationType.WRITE, staffPath);
@@ -401,6 +424,51 @@ export async function seedInitialInstitutionalDataIfAdmin(
       }
     } catch (error) {
       handleFirestoreFailure(error, OperationType.WRITE, pubPath);
+    }
+  }
+
+  // 1b. Seed institutional fallback staffSecrets entries (master-inst & master-lead-educator)
+  const masterPin = boundStr(getPreceptorPin(), 10, '2026');
+  const fallbackSecrets: Array<{
+    preceptorId: string;
+    name: string;
+    role: RegisteredPreceptor['role'];
+    title: string;
+    wardDepartment: string;
+    initials: string;
+  }> = [
+    {
+      preceptorId: 'master-inst',
+      name: 'Authorized Clinical Preceptor',
+      role: 'preceptor',
+      title: 'Institutional Preceptor',
+      wardDepartment: 'Clinical Rotation Ward',
+      initials: 'CP',
+    },
+    {
+      preceptorId: 'master-lead-educator',
+      name: 'Lead Clinical Educator',
+      role: 'lead_educator',
+      title: 'Lead Clinical Educator / Program Coordinator',
+      wardDepartment: 'Clinical Education & Training Directorate',
+      initials: 'LE',
+    },
+  ];
+  for (const fb of fallbackSecrets) {
+    const fbRef = doc(db, 'staffSecrets', fb.preceptorId);
+    try {
+      const fbSnap = await withFirestoreRetry(() => getDoc(fbRef));
+      if (!fbSnap.exists()) {
+        await withFirestoreRetry(() =>
+          setDoc(fbRef, {
+            ...fb,
+            pin: masterPin,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
+    } catch (error) {
+      handleFirestoreFailure(error, OperationType.WRITE, `staffSecrets/${fb.preceptorId}`);
     }
   }
 
@@ -771,7 +839,7 @@ export async function saveStudentDossierToFirestore(
 
   if (!existingData) {
     // Create brand-new dossier doc
-    parentOwnerUid = isAdmin ? '' : user.uid;
+    parentOwnerUid = isAdmin || options.isStaff ? '' : user.uid;
     parentPreceptorUid = options.isStaff && !isAdmin ? user.uid : '';
     try {
       await withFirestoreRetry(() =>
@@ -790,7 +858,9 @@ export async function saveStudentDossierToFirestore(
           trainingPeriodFrom: boundStr(student.traineeInfo.trainingPeriodFrom, 32),
           trainingPeriodTo: boundStr(student.traineeInfo.trainingPeriodTo, 32),
           finalSignoff: serializeFinalSignoff(
-            isAdmin ? student.finalSignoff : { ...student.finalSignoff, isCertified: false }
+            isAdmin || options.isStaff
+              ? student.finalSignoff
+              : { ...student.finalSignoff, isCertified: false }
           ),
           logsSummaryCount: Math.min(100, student.detailedLogs.length),
           createdAt: serverTimestamp(),
@@ -801,7 +871,12 @@ export async function saveStudentDossierToFirestore(
       handleFirestoreFailure(err, OperationType.CREATE, docPath);
     }
   } else {
-    parentOwnerUid = existingData.ownerUid || (isAdmin ? '' : user.uid);
+    parentOwnerUid =
+      typeof existingData.ownerUid === 'string' && existingData.ownerUid
+        ? existingData.ownerUid
+        : isAdmin || options.isStaff
+          ? ''
+          : user.uid;
     parentPreceptorUid = existingData.preceptorUid || (options.isStaff ? user.uid : '');
 
     // Respect terminal lock for non-admins

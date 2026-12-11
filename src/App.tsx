@@ -1333,7 +1333,23 @@ export default function App() {
     const initFirestoreForUser = async () => {
       try {
         await ensureUserDocuments(firebaseUser);
-        const staffVerified = await checkIsStaffInFirestore(firebaseUser);
+        let staffVerified = await checkIsStaffInFirestore(firebaseUser);
+        if (cancelled) return;
+
+        // If the preceptor/lead educator unlocked their PIN BEFORE signing into Google, register them as staff right away
+        const pendingStaffCred = inlineStaffCredentialRef.current;
+        if (!staffVerified && pendingStaffCred?.preceptor && pendingStaffCred?.enteredPin) {
+          try {
+            await registerStaffMemberInFirestore(
+              firebaseUser,
+              pendingStaffCred.preceptor,
+              pendingStaffCred.enteredPin
+            );
+            staffVerified = true;
+          } catch (staffErr) {
+            console.warn('[FirestoreSync] Pending staff registration note:', staffErr);
+          }
+        }
         if (cancelled) return;
         setIsFirestoreStaff(staffVerified);
 
@@ -1522,9 +1538,16 @@ export default function App() {
           }
         }
 
-        // If user already had local unsaved logs or edited trainee info on this device before signing in, push them up to Firestore!
+        // Only push active local student to Firestore on login if the user actually edited/logged data locally,
+        // or is verified Staff/Admin — never auto-claim/overwrite default roster student (e.g. Abdisa) when a preceptor signs in!
+        const activeStudentKey =
+          traineeInfoRef.current?.traineeId || currentStudentRosterIdRef.current;
+        const hasLocalUserEdits =
+          lastLocalTraineeEditAtRef.current > 0 || detailedLogsRef.current.length > 0;
         if (
           !String(currentStudentRosterIdRef.current).startsWith('student-blank-') &&
+          hasLocalUserEdits &&
+          (isRootAdmin || staffVerified || isStudentUnlocked(activeStudentKey)) &&
           (detailedLogsRef.current.length > 0 ||
             traineeInfoRef.current?.traineeName?.trim() ||
             traineeInfoRef.current?.traineeId?.trim())
@@ -1699,6 +1722,7 @@ export default function App() {
   const handleLockRole = () => {
     setUserRole('trainee');
     setAuthenticatedPreceptor(null);
+    inlineStaffCredentialRef.current = null;
     if (activeTab === 'cohort') {
       setActiveTab('part1');
     }
@@ -1707,6 +1731,9 @@ export default function App() {
   const handleRoleAuthSuccess = async (preceptor?: RegisteredPreceptor, enteredPin?: string) => {
     setUserRole(targetRoleForAuth);
     setAuthenticatedPreceptor(preceptor || null);
+    if (preceptor && enteredPin) {
+      inlineStaffCredentialRef.current = { preceptor, enteredPin };
+    }
     setIsRoleAuthModalOpen(false);
     if (pendingTabAfterAuth) {
       setActiveTab(pendingTabAfterAuth);

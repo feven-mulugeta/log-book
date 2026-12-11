@@ -370,11 +370,22 @@ service cloud.firestore {
       allow update: if isVerifiedUser()
         && isValidId(userId)
         && isValidStaffMember(incoming())
-        && isAdmin()
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['preceptorId', 'name', 'role', 'title', 'wardDepartment', 'initials', 'updatedAt']);
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['preceptorId', 'name', 'role', 'title', 'wardDepartment', 'initials', 'updatedAt'])
+          ) ||
+          (
+            isOwner(userId)
+            && exists(/databases/$(database)/documents/staffSecrets/$(incoming().preceptorId))
+            && get(/databases/$(database)/documents/staffSecrets/$(incoming().preceptorId)).data.pin == incoming().claimPin
+            && get(/databases/$(database)/documents/staffSecrets/$(incoming().preceptorId)).data.role == incoming().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['preceptorId', 'name', 'role', 'title', 'wardDepartment', 'initials', 'claimPin', 'updatedAt'])
+          )
+        );
 
       allow delete: if isVerifiedUser() && isValidId(userId) && isAdmin();
     }
@@ -392,7 +403,11 @@ service cloud.firestore {
     match /cohortStudents/{studentId} {
       allow get: if isVerifiedUser()
         && isValidId(studentId)
-        && (isAdmin() || existing().ownerUid == request.auth.uid || isStaffMember());
+        && (
+          isAdmin() ||
+          isStaffMember() ||
+          (resource != null && existing().ownerUid == request.auth.uid)
+        );
 
       // Pillar 8: Zero get()/exists() in allow list; strictly evaluate resource.data
       allow list: if isVerifiedUser()
@@ -406,6 +421,12 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           isAdmin() ||
+          (
+            isStaffMember()
+            && incoming().ownerUid == ''
+            && incoming().preceptorUid == request.auth.uid
+            && (incoming().finalSignoff.isCertified == false || isLeadEducatorStaff())
+          ) ||
           (
             incoming().ownerUid == request.auth.uid
             && incoming().finalSignoff.isCertified == false
@@ -455,6 +476,16 @@ service cloud.firestore {
               'preceptorUid', 'clinicalDepartmentWard', 'assignedClinicalPreceptor',
               'trainingPeriodFrom', 'trainingPeriodTo', 'finalSignoff',
               'logsSummaryCount', 'updatedAt'
+            ])
+          ) ||
+          // Action 4: Lead Clinical Educator updates student profile & rotation metadata
+          (
+            isLeadEducatorStaff()
+            && incoming().ownerUid == existing().ownerUid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'preceptorUid', 'traineeName', 'traineeId', 'clinicalDepartmentWard',
+              'assignedClinicalPreceptor', 'trainingPeriodFrom', 'trainingPeriodTo',
+              'finalSignoff', 'logsSummaryCount', 'updatedAt'
             ])
           )
         );
@@ -587,6 +618,11 @@ service cloud.firestore {
               (
                 get(/databases/$(database)/documents/cohortStudents/$(studentId)).data.ownerUid == request.auth.uid
                 && incoming().ownerUid == request.auth.uid
+              ) ||
+              (
+                isStaffMember()
+                && incoming().ownerUid == get(/databases/$(database)/documents/cohortStudents/$(studentId)).data.ownerUid
+                && incoming().preceptorUid == request.auth.uid
               )
             );
 
