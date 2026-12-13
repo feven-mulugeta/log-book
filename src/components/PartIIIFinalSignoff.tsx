@@ -19,7 +19,7 @@ import {
 import { NCEP_SESSIONS_DEFINITIONS } from '../data/ncepData';
 import { SignaturePad } from './SignaturePad';
 import { PreceptorPinModal } from './PreceptorPinModal';
-import { generateNcepVerificationHash, getStoredPreceptors } from '../utils/storage';
+import { generateNcepVerificationHash, getStoredPreceptors, resolvePreceptorWard } from '../utils/storage';
 
 interface PartIIIFinalSignoffProps {
   traineeInfo: TraineeInformation;
@@ -100,24 +100,45 @@ export function PartIIIFinalSignoff({
   };
 
   const handleDownloadDossier = () => {
+    const sortedLogs = [...(detailedLogs || [])].sort(
+      (a, b) => (a.sessionNumber || 0) - (b.sessionNumber || 0)
+    );
     const payload = {
       program: 'NURSING COMPETENCY ENHANCEMENT PROGRAM (NCEP)',
       competency: 'CORE COMPETENCY 1: CLINICAL JUDGMENT AND PRIORITIZATION',
       document: 'CLINICAL TRAINING & PRACTICE LOGBOOK CERTIFICATION',
+      exportedAt: new Date().toISOString(),
+      traineeInfo,
+      detailedLogs: sortedLogs,
+      finalSignoff,
       traineeInformation: traineeInfo,
       certification: finalSignoff,
       completedSessionsCount: metCount,
       totalSessionsCount: NCEP_SESSIONS_DEFINITIONS.length,
       allSessionsStatus: NCEP_SESSIONS_DEFINITIONS.map((s) => {
-        const log = detailedLogs.find((l) => l.sessionNumber === s.sessionNumber);
+        const log = sortedLogs.find((l) => l.sessionNumber === s.sessionNumber);
+        const evaluatorWard = log?.preceptorSignoff?.preceptorName
+          ? resolvePreceptorWard(
+              log.preceptorSignoff.preceptorName,
+              log.preceptorSignoff.preceptorInitials,
+              log.preceptorSignoff.preceptorWard
+            )
+          : log?.preceptorSignoff?.preceptorWard || null;
         return {
           sessionNumber: s.sessionNumber,
           sessionTitle: s.sessionTitle,
           subCompetency: s.subCompetencyTitle,
           dateCompleted: log?.dateOfActivity || null,
+          durationHours: log?.durationHours ?? null,
+          clinicalSettingWard: log?.clinicalSettingWard || null,
           status: log?.status || 'Pending',
+          preceptorName: log?.preceptorSignoff?.preceptorName || null,
           preceptorInitials: log?.preceptorSignoff?.preceptorInitials || null,
+          preceptorWard: evaluatorWard || null,
+          dateSigned: log?.preceptorSignoff?.dateSigned || null,
+          competencyDemonstrated: log?.preceptorSignoff?.competencyDemonstrated || null,
           preceptorComments: log?.preceptorSignoff?.comments || null,
+          attachmentsCount: Array.isArray(log?.attachments) ? log.attachments.length : 0,
         };
       }),
     };

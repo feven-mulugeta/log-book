@@ -2806,19 +2806,31 @@ export default function App() {
 
   // Export full backup JSON
   const handleExportFullBackup = () => {
+    const activeInfo = normalizeTraineeInfo(traineeInfoRef.current || traineeInfo);
+    const activeSignoff = normalizeFinalSignoff(finalSignoffRef.current || finalSignoff);
+    const matchedStudent = cohortStudentsRef.current.find(
+      (s) =>
+        s.id === currentStudentRosterIdRef.current ||
+        (activeInfo.traineeId && s.traineeInfo?.traineeId === activeInfo.traineeId)
+    );
+    const mergedBackupLogs = mergeDetailedLogArrays(
+      matchedStudent?.detailedLogs || [],
+      detailedLogsRef.current || detailedLogs
+    ).sort((a, b) => (a.sessionNumber || 0) - (b.sessionNumber || 0));
+
     const backupData = {
       system: 'NCEP Core Competency 1 Clinical Practice Logbook',
       version: '1.0',
       exportedAt: new Date().toISOString(),
-      traineeInfo,
-      detailedLogs,
-      finalSignoff,
+      traineeInfo: activeInfo,
+      detailedLogs: mergedBackupLogs,
+      finalSignoff: activeSignoff,
     };
     const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `NCEP_LOGBOOK_BACKUP_${traineeInfo?.traineeId || 'RECORD'}_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `NCEP_LOGBOOK_BACKUP_${activeInfo?.traineeId || 'RECORD'}_${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -2831,11 +2843,52 @@ export default function App() {
     reader.onload = (event) => {
       try {
         const parsed = JSON.parse(event.target?.result as string);
-        if (parsed.traineeInfo) setTraineeInfo(normalizeTraineeInfo(parsed.traineeInfo));
-        if (Array.isArray(parsed.detailedLogs)) {
-          setDetailedLogs(parsed.detailedLogs.map((l: any, i: number) => normalizeDetailedLog(l, i)));
+        const importedInfoSource = parsed.traineeInfo || parsed.traineeInformation;
+        const importedSignoffSource = parsed.finalSignoff || parsed.certification;
+        const importedLogsSource = Array.isArray(parsed.detailedLogs) ? parsed.detailedLogs : null;
+
+        const nextInfo = importedInfoSource
+          ? normalizeTraineeInfo(importedInfoSource)
+          : traineeInfoRef.current;
+        const nextLogs = importedLogsSource
+          ? importedLogsSource
+              .map((l: any, i: number) => normalizeDetailedLog(l, i))
+              .sort((a: DetailedActivityLogSheet, b: DetailedActivityLogSheet) => (a.sessionNumber || 0) - (b.sessionNumber || 0))
+          : detailedLogsRef.current;
+        const nextSignoff = importedSignoffSource
+          ? normalizeFinalSignoff(importedSignoffSource)
+          : finalSignoffRef.current;
+
+        if (importedInfoSource) {
+          traineeInfoRef.current = nextInfo;
+          setTraineeInfo(nextInfo);
         }
-        if (parsed.finalSignoff) setFinalSignoff(normalizeFinalSignoff(parsed.finalSignoff));
+        if (importedLogsSource) {
+          detailedLogsRef.current = nextLogs;
+          setDetailedLogs(nextLogs);
+        }
+        if (importedSignoffSource) {
+          finalSignoffRef.current = nextSignoff;
+          setFinalSignoff(nextSignoff);
+        }
+
+        if (importedInfoSource || importedLogsSource || importedSignoffSource) {
+          const updatedAt = new Date().toISOString();
+          setCohortStudents((prev) =>
+            prev.map((s) =>
+              s.id === currentStudentRosterIdRef.current ||
+              (nextInfo.traineeId && s.traineeInfo?.traineeId === nextInfo.traineeId)
+                ? {
+                    ...s,
+                    traineeInfo: nextInfo,
+                    detailedLogs: nextLogs,
+                    finalSignoff: nextSignoff,
+                    updatedAt,
+                  }
+                : s
+            )
+          );
+        }
       } catch {
         setIsFirestoreOffline(false);
         setFirestoreErrorMsg('Invalid backup JSON file. Please select a valid NCEP logbook backup (.json).');
@@ -2846,24 +2899,29 @@ export default function App() {
   };
 
   const safeLogs = Array.isArray(detailedLogs) ? detailedLogs : [];
-  const metCount = NCEP_SESSIONS_DEFINITIONS.filter((s) => {
-    const log = safeLogs.find((l) => l.sessionNumber === s.sessionNumber);
-    return log?.status === 'Met';
-  }).length;
-
-  const totalAttachments = safeLogs.reduce((acc, l) => acc + (Array.isArray(l.attachments) ? l.attachments.length : 0), 0);
-
   const matchedCohortStudent = cohortStudents.find(
     (s) =>
       s.id === currentStudentRosterId ||
       (traineeInfo?.traineeId && s.traineeInfo?.traineeId === traineeInfo.traineeId)
   );
+  const exportMergedLogs = mergeDetailedLogArrays(
+    matchedCohortStudent?.detailedLogs || [],
+    safeLogs
+  ).sort((a, b) => (a.sessionNumber || 0) - (b.sessionNumber || 0));
+
+  const metCount = NCEP_SESSIONS_DEFINITIONS.filter((s) => {
+    const log = exportMergedLogs.find((l) => l.sessionNumber === s.sessionNumber);
+    return log?.status === 'Met';
+  }).length;
+
+  const totalAttachments = exportMergedLogs.reduce((acc, l) => acc + (Array.isArray(l.attachments) ? l.attachments.length : 0), 0);
+
   const currentStudentRecord: CohortStudentRecord = matchedCohortStudent
     ? normalizeStudentRecord(matchedCohortStudent)
     : {
         id: currentStudentRosterId,
         traineeInfo: normalizeTraineeInfo(traineeInfo),
-        detailedLogs: safeLogs,
+        detailedLogs: exportMergedLogs,
         finalSignoff: normalizeFinalSignoff(finalSignoff),
         updatedAt: new Date().toISOString(),
       };
@@ -2896,10 +2954,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-teal-100 selection:text-teal-900">
-      {/* Printable 7-Page View matching the PDF */}
+      {/* Printable View */}
       <NcepAcademicPrintView
         traineeInfo={traineeInfo}
-        detailedLogs={detailedLogs}
+        detailedLogs={exportMergedLogs}
         finalSignoff={finalSignoff}
       />
 
@@ -3463,7 +3521,7 @@ export default function App() {
           {activeTab === 'part3' && (
             <PartIIIFinalSignoff
               traineeInfo={traineeInfo}
-              detailedLogs={detailedLogs}
+              detailedLogs={exportMergedLogs}
               finalSignoff={finalSignoff}
               onUpdateFinalSignoff={handleUpdateFinalSignoff}
               onStaffAuthenticated={handleInlineStaffAuthenticated}

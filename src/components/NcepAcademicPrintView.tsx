@@ -18,9 +18,13 @@ export function NcepAcademicPrintView({
   detailedLogs,
   finalSignoff,
 }: NcepAcademicPrintViewProps) {
+  const sortedDetailedLogs = [...(detailedLogs || [])].sort(
+    (a, b) => (a.sessionNumber || 0) - (b.sessionNumber || 0)
+  );
+
   // Helper to find log for session
   const getLogForSession = (sessionNum: number) => {
-    return (detailedLogs || []).find((l) => l.sessionNumber === sessionNum);
+    return sortedDetailedLogs.find((l) => l.sessionNumber === sessionNum);
   };
 
   const subCompetencies = [
@@ -51,9 +55,9 @@ export function NcepAcademicPrintView({
   ];
 
   return (
-    <div className="hidden print:block font-serif text-black bg-white w-full max-w-4xl mx-auto p-4 space-y-12">
+    <div className="hidden print:block font-serif text-black bg-white w-full max-w-4xl mx-auto p-4 space-y-8">
       {/* PAGE 1: TRAINEE INFORMATION & INSTRUCTIONS FOR USE */}
-      <div className="min-h-[1050px] flex flex-col justify-between py-6 page-break-after">
+      <div className="min-h-[980px] flex flex-col justify-between py-6 break-after-page">
         <div className="space-y-8">
           {/* Header */}
           <div className="text-center space-y-2 pb-6 border-b border-black">
@@ -144,8 +148,8 @@ export function NcepAcademicPrintView({
         </div>
       </div>
 
-      {/* PAGES 2, 3, 4: PART I: COMPETENCY TRACKING MATRIX */}
-      <div className="min-h-[1050px] flex flex-col justify-between py-6 page-break-after">
+      {/* PART I: COMPETENCY TRACKING MATRIX */}
+      <div className="min-h-[980px] flex flex-col justify-between py-6 break-after-page">
         <div className="space-y-4">
           <h3 className="text-sm font-bold uppercase font-sans">PART I: COMPETENCY TRACKING MATRIX</h3>
 
@@ -169,8 +173,12 @@ export function NcepAcademicPrintView({
                   </tr>
                   {sub.sessions.map((s) => {
                     const log = getLogForSession(s.sessionNumber);
+                    const isVerifiedSignoff = Boolean(
+                      log?.preceptorSignoff?.isSigned ||
+                        (log?.status === 'Met' && log?.preceptorSignoff?.dateSigned)
+                    );
                     return (
-                      <tr key={s.sessionNumber} className="border-b border-gray-400">
+                      <tr key={s.sessionNumber} className="border-b border-gray-400 break-inside-avoid">
                         <td className="p-2 border-r border-gray-400 font-semibold align-top">
                           Session {s.sessionNumber}: {s.sessionTitle}
                         </td>
@@ -206,7 +214,7 @@ export function NcepAcademicPrintView({
                               </div>
                             );
                           })() : (
-                            log?.preceptorSignoff?.preceptorInitials || ''
+                            log?.preceptorSignoff?.preceptorInitials || (isVerifiedSignoff ? 'Signed' : '')
                           )}
                         </td>
                       </tr>
@@ -221,20 +229,23 @@ export function NcepAcademicPrintView({
         {/* Footer */}
         <div className="pt-8 flex justify-between text-[10px] text-gray-600 border-t border-gray-300">
           <span>NCEP | Core Competency 1: Clinical Judgment and Prioritization | Logbook</span>
-          <span>Pages 2 – 4</span>
+          <span>Part I: Tracking Matrix</span>
         </div>
       </div>
 
-      {/* PAGES 5 & 6: PART II: DETAILED CLINICAL ACTIVITY LOG SHEETS */}
-      {(detailedLogs || []).slice(0, 3).map((log, idx) => (
-        <div key={log.id} className="min-h-[1050px] flex flex-col justify-between py-6 page-break-after">
-          <div className="space-y-6">
+      {/* PART II: ALL DETAILED CLINICAL ACTIVITY LOG SHEETS */}
+      {sortedDetailedLogs.map((log, idx) => (
+        <div
+          key={log.id || `session-${log.sessionNumber}-${idx}`}
+          className="min-h-[980px] flex flex-col justify-between py-6 break-after-page"
+        >
+          <div className="space-y-5">
             <div className="space-y-1">
               <h3 className="text-sm font-bold uppercase font-sans">
                 PART II: DETAILED CLINICAL ACTIVITY LOG SHEETS
               </h3>
               <p className="text-[11px] text-gray-600 italic font-sans">
-                (Make copies of this template for each clinical session or practice assignment performed).
+                (Session Log Sheet {idx + 1} of {sortedDetailedLogs.length} — Status: {log.status || 'Pending'})
               </p>
             </div>
 
@@ -277,7 +288,7 @@ export function NcepAcademicPrintView({
                   identifiers.)
                 </span>
               </h4>
-              <p className="leading-relaxed whitespace-pre-line p-2 border border-gray-300 rounded min-h-[90px]">
+              <p className="leading-relaxed whitespace-pre-line p-2 border border-gray-300 rounded min-h-[84px]">
                 {log.activityDescription}
               </p>
             </div>
@@ -292,13 +303,13 @@ export function NcepAcademicPrintView({
                   status? How would you handle it differently next time?)
                 </span>
               </h4>
-              <p className="leading-relaxed whitespace-pre-line p-2 border border-gray-300 rounded min-h-[90px]">
+              <p className="leading-relaxed whitespace-pre-line p-2 border border-gray-300 rounded min-h-[84px]">
                 {log.reflectiveNotesLessonsLearned}
               </p>
             </div>
 
             {/* 3. Preceptor Feedback */}
-            <div className="space-y-3 text-xs border border-black p-4 rounded font-sans">
+            <div className="space-y-3 text-xs border border-black p-4 rounded font-sans break-inside-avoid">
               <h4 className="font-bold">3. Preceptor / Mentor Feedback &amp; Formative Evaluation:</h4>
               <div>
                 <span className="font-semibold">• Competency Demonstrated:</span>
@@ -319,7 +330,7 @@ export function NcepAcademicPrintView({
                 <span className="font-semibold">
                   • Specific Preceptor / Mentor Comments / Actionable Advice:
                 </span>
-                <p className="p-2 border border-gray-300 rounded mt-1 italic text-xs min-h-[50px]">
+                <p className="p-2 border border-gray-300 rounded mt-1 italic text-xs min-h-[46px] whitespace-pre-line">
                   {log.preceptorSignoff?.comments || ''}
                 </p>
               </div>
@@ -378,18 +389,51 @@ export function NcepAcademicPrintView({
                 </p>
               </div>
             </div>
+
+            {/* 4. Attached Learning Evidence */}
+            {Array.isArray(log.attachments) && log.attachments.length > 0 && (
+              <div className="space-y-2 text-xs border border-gray-400 p-3 rounded font-sans break-inside-avoid">
+                <h4 className="font-bold">
+                  4. Supporting Learning Evidence Attached ({log.attachments.length}):
+                </h4>
+                <div className="grid grid-cols-2 gap-2">
+                  {log.attachments.map((att, attIdx) => (
+                    <div
+                      key={att.id || `${log.id}-att-${attIdx}`}
+                      className="p-2 border border-gray-300 rounded space-y-1 break-inside-avoid"
+                    >
+                      <p className="font-semibold text-[11px] truncate">{att.name}</p>
+                      <p className="text-[10px] text-gray-600 uppercase">
+                        {String(att.type || 'evidence').replace(/_/g, ' ')}
+                        {att.uploadedAt ? ` · ${att.uploadedAt.slice(0, 10)}` : ''}
+                      </p>
+                      {att.notes && (
+                        <p className="text-[10px] italic text-gray-700 whitespace-pre-line">{att.notes}</p>
+                      )}
+                      {typeof att.dataUrl === 'string' && att.dataUrl.startsWith('data:image/') && (
+                        <img
+                          src={att.dataUrl}
+                          alt={att.name}
+                          className="max-h-24 w-auto object-contain rounded border border-gray-200 mt-1"
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Footer */}
           <div className="pt-8 flex justify-between text-[10px] text-gray-600 border-t border-gray-300">
             <span>NCEP | Core Competency 1: Clinical Judgment and Prioritization | Logbook</span>
-            <span>Pages 5 – 6 (Sheet {idx + 1})</span>
+            <span>Part II — Sheet {idx + 1} of {sortedDetailedLogs.length} (Session {log.sessionNumber})</span>
           </div>
         </div>
       ))}
 
-      {/* PAGE 7: PART III: FINAL COMPETENCY SIGN-OFF */}
-      <div className="min-h-[1050px] flex flex-col justify-between py-6">
+      {/* FINAL PAGE: PART III: FINAL COMPETENCY SIGN-OFF */}
+      <div className="min-h-[980px] flex flex-col justify-between py-6">
         <div className="space-y-10">
           <div className="space-y-3">
             <h3 className="text-base font-bold uppercase font-sans text-center border-b border-black pb-3">
@@ -449,7 +493,7 @@ export function NcepAcademicPrintView({
         {/* Footer */}
         <div className="pt-8 flex justify-between text-[10px] text-gray-600 border-t border-gray-300">
           <span>NCEP | Core Competency 1: Clinical Judgment and Prioritization | Logbook</span>
-          <span>Page 7</span>
+          <span>Part III: Final Competency Sign-Off</span>
         </div>
       </div>
     </div>
