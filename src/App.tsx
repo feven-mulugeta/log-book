@@ -2824,6 +2824,24 @@ export default function App() {
       exportedAt: new Date().toISOString(),
       traineeInfo: activeInfo,
       detailedLogs: mergedBackupLogs,
+      all18DetailedSessions: NCEP_SESSIONS_DEFINITIONS.map((s) => {
+        const log = mergedBackupLogs.find((l) => l.sessionNumber === s.sessionNumber);
+        return {
+          sessionNumber: s.sessionNumber,
+          sessionTitle: log?.sessionTitle || s.sessionTitle,
+          subCompetencyId: s.subCompetencyId,
+          subCompetencyTitle: s.subCompetencyTitle,
+          requiredActivity: s.requiredActivity,
+          dateOfActivity: log?.dateOfActivity || '',
+          durationHours: log?.durationHours ?? null,
+          clinicalSettingWard: log?.clinicalSettingWard || activeInfo.clinicalDepartmentWard || '',
+          status: log?.status || 'Pending',
+          activityDescription: log?.activityDescription || '',
+          reflectiveNotesLessonsLearned: log?.reflectiveNotesLessonsLearned || '',
+          preceptorFeedback: log?.preceptorSignoff || null,
+          attachmentsCount: Array.isArray(log?.attachments) ? log.attachments.length : 0,
+        };
+      }),
       finalSignoff: activeSignoff,
     };
     const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
@@ -2953,7 +2971,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-teal-100 selection:text-teal-900">
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-teal-100 selection:text-teal-900 print:block print:min-h-0 print:bg-white">
       {/* Printable View */}
       <NcepAcademicPrintView
         traineeInfo={traineeInfo}
@@ -3515,6 +3533,7 @@ export default function App() {
               authenticatedPreceptor={authenticatedPreceptor}
               traineeName={traineeInfo?.traineeName}
               traineeId={traineeInfo?.traineeId}
+              onDownloadPdf={() => window.print()}
             />
           )}
 

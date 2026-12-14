@@ -18,6 +18,7 @@ import {
   Trash2,
   MapPin,
   RotateCcw,
+  Printer,
 } from 'lucide-react';
 import {
   DetailedActivityLogSheet,
@@ -50,6 +51,7 @@ interface PartIIDetailedLogSheetsProps {
   authenticatedPreceptor?: RegisteredPreceptor | null;
   traineeName?: string;
   traineeId?: string;
+  onDownloadPdf?: () => void;
 }
 
 export function PartIIDetailedLogSheets({
@@ -64,6 +66,7 @@ export function PartIIDetailedLogSheets({
   authenticatedPreceptor = null,
   traineeName,
   traineeId,
+  onDownloadPdf,
 }: PartIIDetailedLogSheetsProps) {
   const [selectedSessionFilter, setSelectedSessionFilter] = useState<string>('all');
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -317,7 +320,7 @@ export function PartIIDetailedLogSheets({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={selectedSessionFilter}
             onChange={(e) => setSelectedSessionFilter(e.target.value)}
@@ -330,6 +333,16 @@ export function PartIIDetailedLogSheets({
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            onClick={() => (onDownloadPdf ? onDownloadPdf() : window.print())}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition-colors shrink-0 cursor-pointer"
+            title="Download PDF containing all 18 sessions' detailed activity sheets, reflections, and preceptor feedback"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Download All 18 Sheets (PDF)</span>
+          </button>
 
           <button
             type="button"

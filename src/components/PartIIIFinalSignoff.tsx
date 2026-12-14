@@ -126,18 +126,33 @@ export function PartIIIFinalSignoff({
           : log?.preceptorSignoff?.preceptorWard || null;
         return {
           sessionNumber: s.sessionNumber,
-          sessionTitle: s.sessionTitle,
+          sessionTitle: log?.sessionTitle || s.sessionTitle,
+          subCompetencyId: s.subCompetencyId,
           subCompetency: s.subCompetencyTitle,
+          requiredActivity: s.requiredActivity,
           dateCompleted: log?.dateOfActivity || null,
           durationHours: log?.durationHours ?? null,
-          clinicalSettingWard: log?.clinicalSettingWard || null,
+          clinicalSettingWard: log?.clinicalSettingWard || traineeInfo?.clinicalDepartmentWard || null,
           status: log?.status || 'Pending',
+          activityDescription: log?.activityDescription || '',
+          reflectiveNotesLessonsLearned: log?.reflectiveNotesLessonsLearned || '',
           preceptorName: log?.preceptorSignoff?.preceptorName || null,
           preceptorInitials: log?.preceptorSignoff?.preceptorInitials || null,
           preceptorWard: evaluatorWard || null,
           dateSigned: log?.preceptorSignoff?.dateSigned || null,
           competencyDemonstrated: log?.preceptorSignoff?.competencyDemonstrated || null,
           preceptorComments: log?.preceptorSignoff?.comments || null,
+          preceptorFeedback: log?.preceptorSignoff
+            ? {
+                isSigned: Boolean(log.preceptorSignoff.isSigned),
+                preceptorName: log.preceptorSignoff.preceptorName || null,
+                preceptorInitials: log.preceptorSignoff.preceptorInitials || null,
+                preceptorWard: evaluatorWard || null,
+                dateSigned: log.preceptorSignoff.dateSigned || null,
+                competencyDemonstrated: log.preceptorSignoff.competencyDemonstrated || null,
+                comments: log.preceptorSignoff.comments || '',
+              }
+            : null,
           attachmentsCount: Array.isArray(log?.attachments) ? log.attachments.length : 0,
         };
       }),

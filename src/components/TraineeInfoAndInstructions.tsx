@@ -442,7 +442,7 @@ export function TraineeInfoAndInstructions({
                     type="button"
                     onClick={onDownloadPdf}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-teal-800 hover:bg-teal-900 rounded-lg transition-colors shadow-2xs cursor-pointer ml-auto"
-                    title="Download and backup your complete 7-page academic logbook dossier in PDF format"
+                    title="Download and backup your complete academic logbook dossier (including all 18 sessions' detailed sheets) in PDF format"
                   >
                     <Printer className="w-3.5 h-3.5" />
                     <span>Download PDF Dossier &amp; Backup</span>
