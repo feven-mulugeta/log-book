@@ -27,6 +27,7 @@ import {
   WifiOff,
   UploadCloud,
   Smartphone,
+  Download,
 } from 'lucide-react';
 import {
   TraineeInformation,
@@ -3175,16 +3176,28 @@ export default function App() {
                 <span>Word Manuals</span>
               </button>
 
-              <button
-                type="button"
-                onClick={handleDownloadPdfDossier}
-                disabled={isGeneratingPdf}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-950 bg-teal-100/90 hover:bg-teal-200 border border-teal-300/80 rounded-xl transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
-                title="Download Complete 18-Session Academic Dossier & Logbook PDF"
-              >
-                <Printer className="w-3.5 h-3.5 text-teal-800" />
-                <span>{isGeneratingPdf ? 'Generating PDF...' : 'Download PDF Dossier'}</span>
-              </button>
+              <div className="inline-flex flex-col gap-1 items-stretch">
+                <button
+                  type="button"
+                  onClick={handleDownloadPdfDossier}
+                  disabled={isGeneratingPdf}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-950 bg-teal-100/90 hover:bg-teal-200 border border-teal-300/80 rounded-xl transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
+                  title="Download Complete 18-Session Academic Dossier & Logbook PDF"
+                >
+                  <Printer className="w-3.5 h-3.5 text-teal-800 shrink-0" />
+                  <span>{isGeneratingPdf ? 'Generating PDF...' : 'Download PDF Dossier'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadPdfDossier}
+                  disabled={isGeneratingPdf}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1 text-[11px] font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
+                  title="Download PDF containing all 18 sessions' detailed activity sheets, reflections, and preceptor feedback"
+                >
+                  <Download className="w-3 h-3 text-teal-700 shrink-0" />
+                  <span>{isGeneratingPdf ? 'Generating PDF...' : 'Download All 18 Sessions (PDF)'}</span>
+                </button>
+              </div>
 
               <button
                 type="button"
@@ -3516,6 +3529,7 @@ export default function App() {
               onExportFullBackup={handleExportFullBackup}
               onImportBackupFile={handleImportBackupFile}
               onDownloadPdf={handleDownloadPdfDossier}
+              isDownloadingPdf={isGeneratingPdf}
               cohortStudents={cohortStudents}
               onSelectStudent={handleSelectCohortStudent}
               userRole={userRole}

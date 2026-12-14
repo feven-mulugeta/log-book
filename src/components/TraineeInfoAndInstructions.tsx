@@ -29,6 +29,7 @@ interface TraineeInfoAndInstructionsProps {
   onExportFullBackup: () => void;
   onImportBackupFile: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onDownloadPdf?: () => void;
+  isDownloadingPdf?: boolean;
   cohortStudents?: CohortStudentRecord[];
   onSelectStudent?: (student: CohortStudentRecord) => void;
   userRole?: UserRole;
@@ -48,6 +49,7 @@ export function TraineeInfoAndInstructions({
   onExportFullBackup,
   onImportBackupFile,
   onDownloadPdf,
+  isDownloadingPdf = false,
   cohortStudents = [],
   onSelectStudent,
   userRole = 'trainee',
@@ -438,15 +440,28 @@ export function TraineeInfoAndInstructions({
                 </button>
 
                 {onDownloadPdf && (
-                  <button
-                    type="button"
-                    onClick={onDownloadPdf}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-teal-800 hover:bg-teal-900 rounded-lg transition-colors shadow-2xs cursor-pointer ml-auto"
-                    title="Download and backup your complete academic logbook dossier (including all 18 sessions' detailed sheets) in PDF format"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    <span>Download PDF Dossier &amp; Backup</span>
-                  </button>
+                  <div className="flex flex-col gap-1.5 w-full sm:w-auto sm:ml-auto">
+                    <button
+                      type="button"
+                      onClick={onDownloadPdf}
+                      disabled={isDownloadingPdf}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-teal-800 hover:bg-teal-900 rounded-lg transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
+                      title="Download and backup your complete academic logbook dossier (including all 18 sessions' detailed sheets) in PDF format"
+                    >
+                      <Printer className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isDownloadingPdf ? 'Generating PDF...' : 'Download PDF Dossier & Backup'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onDownloadPdf}
+                      disabled={isDownloadingPdf}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
+                      title="Download PDF containing all 18 sessions' detailed activity sheets, reflections, and preceptor feedback"
+                    >
+                      <Download className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isDownloadingPdf ? 'Generating PDF...' : 'Download All 18 Sessions (PDF)'}</span>
+                    </button>
+                  </div>
                 )}
 
                 <button
