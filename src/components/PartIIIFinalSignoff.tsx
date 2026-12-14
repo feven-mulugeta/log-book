@@ -28,6 +28,8 @@ interface PartIIIFinalSignoffProps {
   onUpdateFinalSignoff: (signoff: FinalCompetencySignoff) => void;
   onStaffAuthenticated?: (preceptor?: RegisteredPreceptor, enteredPin?: string) => void;
   userRole: 'trainee' | 'preceptor' | 'lead_educator';
+  onDownloadPdf?: () => void | Promise<void>;
+  isDownloadingPdf?: boolean;
 }
 
 export function PartIIIFinalSignoff({
@@ -37,6 +39,8 @@ export function PartIIIFinalSignoff({
   onUpdateFinalSignoff,
   onStaffAuthenticated,
   userRole,
+  onDownloadPdf,
+  isDownloadingPdf = false,
 }: PartIIIFinalSignoffProps) {
   const registeredLeadEducators = getStoredPreceptors().filter((p) => p.role === 'lead_educator');
   const defaultLeadName = registeredLeadEducators[0]?.name || 'Mr. Yohannes Ayalew';
@@ -96,7 +100,11 @@ export function PartIIIFinalSignoff({
   };
 
   const handlePrint = () => {
-    window.print();
+    if (onDownloadPdf) {
+      onDownloadPdf();
+    } else {
+      window.print();
+    }
   };
 
   const handleDownloadDossier = () => {
@@ -195,11 +203,12 @@ export function PartIIIFinalSignoff({
           </button>
           <button
             type="button"
+            disabled={isDownloadingPdf}
             onClick={handlePrint}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl shadow-xs transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-60"
           >
             <Printer className="w-4 h-4" />
-            <span>Print / Save Certified PDF</span>
+            <span>{isDownloadingPdf ? 'Generating PDF...' : 'Download Certified PDF'}</span>
           </button>
         </div>
       </div>

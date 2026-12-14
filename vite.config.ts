@@ -48,6 +48,9 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
           navigateFallback: 'index.html',
           navigateFallbackDenylist: [/^\/api\//, /^\/ws\//, /^\/__/],
           runtimeCaching: [
@@ -56,7 +59,11 @@ export default defineConfig(() => {
                 url.origin === self.location.origin &&
                 (url.pathname.startsWith('/api/') ||
                   url.pathname.startsWith('/ws/') ||
-                  url.pathname.startsWith('/__/')),
+                  url.pathname.startsWith('/__/') ||
+                  url.pathname === '/sw.js' ||
+                  url.pathname === '/registerSW.js' ||
+                  url.pathname === '/manifest.webmanifest' ||
+                  url.pathname.startsWith('/workbox-')),
               handler: 'NetworkOnly',
             },
             {
@@ -65,11 +72,14 @@ export default defineConfig(() => {
                 !url.pathname.startsWith('/api/') &&
                 !url.pathname.startsWith('/ws/') &&
                 !url.pathname.startsWith('/__') &&
+                url.pathname !== '/sw.js' &&
+                url.pathname !== '/registerSW.js' &&
+                !url.pathname.startsWith('/workbox-') &&
                 !url.pathname.endsWith('/manifest.webmanifest'),
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'app-runtime-shell',
-                networkTimeoutSeconds: 4,
+                networkTimeoutSeconds: 12,
                 expiration: {
                   maxEntries: 250,
                   maxAgeSeconds: 60 * 60 * 24 * 30,

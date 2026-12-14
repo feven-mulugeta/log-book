@@ -85,6 +85,7 @@ import { PreceptorPinModal } from './components/PreceptorPinModal';
 import { StudentPinModal } from './components/StudentPinModal';
 import { StudentChangePinModal } from './components/StudentChangePinModal';
 import { ShareAccessModal } from './components/ShareAccessModal';
+import { downloadCompleteNcepPdf } from './utils/pdfLogbookGenerator';
 import { cloudSync } from './utils/cloudSync';
 import { CloudSyncIndicator } from './components/CloudSyncIndicator';
 import {
@@ -164,6 +165,7 @@ export default function App() {
   const [targetSessionForPart2, setTargetSessionForPart2] = useState<number | null>(null);
   const [isManualModalOpen, setIsManualModalOpen] = useState<boolean>(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState<boolean>(false);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState<boolean>(false);
 
   // Security role restriction & PIN state
   const [authenticatedPreceptor, setAuthenticatedPreceptor] = useState<RegisteredPreceptor | null>(null);
@@ -2970,6 +2972,23 @@ export default function App() {
     }
   };
 
+  const handleDownloadPdfDossier = async () => {
+    if (isGeneratingPdf) return;
+    setIsGeneratingPdf(true);
+    try {
+      await downloadCompleteNcepPdf({
+        traineeInfo: normalizeTraineeInfo(traineeInfoRef.current || traineeInfo),
+        detailedLogs: exportMergedLogs,
+        finalSignoff: normalizeFinalSignoff(finalSignoffRef.current || finalSignoff),
+      });
+    } catch (err) {
+      console.error('Direct PDF generation failed, falling back to browser print:', err);
+      window.print();
+    } finally {
+      setIsGeneratingPdf(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-teal-100 selection:text-teal-900 print:block print:min-h-0 print:bg-white">
       {/* Printable View */}
@@ -3158,12 +3177,13 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-950 bg-teal-100/90 hover:bg-teal-200 border border-teal-300/80 rounded-xl transition-colors shadow-2xs cursor-pointer"
-                title="Download / Save Complete 7-Page Academic Dossier & Logbook in PDF format (Destination: Save as PDF)"
+                onClick={handleDownloadPdfDossier}
+                disabled={isGeneratingPdf}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-950 bg-teal-100/90 hover:bg-teal-200 border border-teal-300/80 rounded-xl transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
+                title="Download Complete 18-Session Academic Dossier & Logbook PDF"
               >
                 <Printer className="w-3.5 h-3.5 text-teal-800" />
-                <span>Download PDF Dossier</span>
+                <span>{isGeneratingPdf ? 'Generating PDF...' : 'Download PDF Dossier'}</span>
               </button>
 
               <button
@@ -3495,7 +3515,7 @@ export default function App() {
               onResetToSample={handleResetToSample}
               onExportFullBackup={handleExportFullBackup}
               onImportBackupFile={handleImportBackupFile}
-              onDownloadPdf={() => window.print()}
+              onDownloadPdf={handleDownloadPdfDossier}
               cohortStudents={cohortStudents}
               onSelectStudent={handleSelectCohortStudent}
               userRole={userRole}
@@ -3533,7 +3553,8 @@ export default function App() {
               authenticatedPreceptor={authenticatedPreceptor}
               traineeName={traineeInfo?.traineeName}
               traineeId={traineeInfo?.traineeId}
-              onDownloadPdf={() => window.print()}
+              onDownloadPdf={handleDownloadPdfDossier}
+              isDownloadingPdf={isGeneratingPdf}
             />
           )}
 
@@ -3545,6 +3566,8 @@ export default function App() {
               onUpdateFinalSignoff={handleUpdateFinalSignoff}
               onStaffAuthenticated={handleInlineStaffAuthenticated}
               userRole={userRole}
+              onDownloadPdf={handleDownloadPdfDossier}
+              isDownloadingPdf={isGeneratingPdf}
             />
           )}
 
